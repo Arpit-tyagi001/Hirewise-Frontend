@@ -11,6 +11,10 @@ RUN npm ci
 # Copy the rest of the source
 COPY . .
 
+# Allow overriding the backend API URL at build time
+ARG VITE_API_URL=http://localhost:8000
+ENV VITE_API_URL=$VITE_API_URL
+
 # Build — skip tsc strict type-check, let vite bundle directly
 RUN npx vite build
 

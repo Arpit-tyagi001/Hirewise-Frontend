@@ -5,6 +5,7 @@ on:
     branches: [ main, dev ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
 
@@ -13,9 +14,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v4
 
     - name: docker login
+      if: github.event_name != 'pull_request'
       env:
         DOCKER_USER: ${{secrets.DOCKER_USER}}
         DOCKER_PASSWORD: ${{secrets.DOCKER_PASSWORD}}
@@ -23,7 +25,21 @@ jobs:
         echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USER" --password-stdin
 
     - name: Build the Docker image
-      run: docker build . --file Dockerfile --tag ${{secrets.DOCKER_USER}}/hirewise-frontend:0.0.1
+      env:
+        DOCKER_USER: ${{ secrets.DOCKER_USER || 'hirewise' }}
+        VITE_API_URL: ${{ vars.VITE_API_URL || 'http://localhost:8000' }}
+      run: |
+        docker build . --file Dockerfile \
+          --build-arg VITE_API_URL="$VITE_API_URL" \
+          --tag "$DOCKER_USER/hirewise-frontend:0.0.1" \
+          --tag "$DOCKER_USER/hirewise-frontend:latest" \
+          --tag "$DOCKER_USER/hirewise-frontend:${{ github.sha }}"
 
     - name: Docker Push
-      run: docker push ${{secrets.DOCKER_USER}}/hirewise-frontend:0.0.1
+      if: github.event_name != 'pull_request'
+      env:
+        DOCKER_USER: ${{secrets.DOCKER_USER}}
+      run: |
+        docker push "$DOCKER_USER/hirewise-frontend:0.0.1"
+        docker push "$DOCKER_USER/hirewise-frontend:latest"
+        docker push "$DOCKER_USER/hirewise-frontend:${{ github.sha }}"
