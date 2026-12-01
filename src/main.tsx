@@ -12,6 +12,7 @@ import { AuthModal } from './components/AuthModal';
 import { Home } from './pages/Home';
 import { Dashboard } from './pages/Dashboard';
 import { UploadPage } from './pages/UploadPage';
+import { ComparePage } from './pages/ComparePage';
 import { Results } from './pages/Results';
 import { HistoryView } from './pages/HistoryView';
 import { Pricing } from './pages/Pricing';
@@ -35,7 +36,7 @@ function AppLayout() {
   const go = (page: string) => {
     const routeMap: Record<string, string> = {
       home: '/', pricing: '/pricing', about: '/about', contact: '/contact',
-      upload: '/upload', dashboard: '/dashboard', results: '/results', history: '/history'
+      upload: '/upload', compare: '/compare', dashboard: '/dashboard', results: '/results', history: '/history'
     };
     navigate(routeMap[page] || '/');
   };
@@ -67,7 +68,7 @@ function AppLayout() {
   const toggleTheme = () => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
 
   // Check if current URL is an app page so we can hide the public Navbar
-  const isAppPage = ['/dashboard', '/upload', '/results', '/history'].includes(location.pathname);
+  const isAppPage = ['/dashboard', '/upload', '/compare', '/results', '/history'].includes(location.pathname);
 
  return (
     <div className="app font-sans antialiased text-slate-100 min-h-screen">
@@ -94,6 +95,7 @@ function AppLayout() {
         <Route path="/contact" element={<Contact go={go as any} />} />
         <Route path="/dashboard" element={<Dashboard go={go as any} onSelectAnalysis={setCurrentAnalysis} currentUser={currentUser} onOpenAuthModal={() => setAuthModalOpen(true)} />} />
         <Route path="/upload" element={<UploadPage go={go as any} onAnalysisComplete={setCurrentAnalysis} currentUser={currentUser} />} />
+        <Route path="/compare" element={<ComparePage go={go as any} onSelectAnalysis={setCurrentAnalysis} currentUser={currentUser} onOpenAuthModal={() => setAuthModalOpen(true)} onLogout={handleLogout} />} />
         <Route path="/results" element={<Results go={go as any} analysis={currentAnalysis} currentUser={currentUser} />} />
         <Route path="/history" element={<HistoryView go={go as any} onSelectAnalysis={setCurrentAnalysis} currentUser={currentUser} onOpenAuthModal={() => setAuthModalOpen(true)} />} />
       </Routes>

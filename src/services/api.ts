@@ -277,3 +277,46 @@ export async function exportApplicationBundle(
   }
   return res.blob();
 }
+
+export interface ComparisonCandidate {
+  rank: number;
+  analysis_id: number;
+  file_name: string;
+  candidate_name: string;
+  candidate_email: string;
+  ats_score: number;
+  ats_level: string;
+  match_percentage: number;
+  matching_skills: string[];
+  missing_skills: string[];
+  skills: string[];
+  analysis: AnalysisRecord;
+}
+
+export interface CompareResumesResponse {
+  success: boolean;
+  total_compared: number;
+  results: ComparisonCandidate[];
+  errors: { file_name: string; error: string }[];
+}
+
+export async function compareResumes(
+  files: File[],
+  jobDescription: string
+): Promise<CompareResumesResponse> {
+  const formData = new FormData();
+  files.forEach(file => formData.append('files', file));
+  formData.append('job_description', jobDescription);
+
+  const res = await fetch(`${API_BASE_URL}/compare-resumes`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: formData
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.detail || 'Failed to compare resumes.');
+  }
+  return data;
+}

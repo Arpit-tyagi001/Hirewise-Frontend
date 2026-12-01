@@ -15,8 +15,8 @@ COPY . .
 ARG VITE_API_URL=http://localhost:8000
 ENV VITE_API_URL=$VITE_API_URL
 
-# Build — skip tsc strict type-check, let vite bundle directly
-RUN npx vite build
+# Build with TypeScript strict check + Vite bundle
+RUN npm run build
 
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────

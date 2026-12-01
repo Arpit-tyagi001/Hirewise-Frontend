@@ -26,6 +26,7 @@ export function AppShell({
   const links: [string, any, Page, number | null][] = [
     ['Overview', LayoutDashboard, 'dashboard', null],
     ['Analyze Resume', Sparkles, 'upload', null],
+    ['Compare Candidates', Users, 'compare', null],
     ['History & Records', Users, 'history', recordsCount]
   ];
 

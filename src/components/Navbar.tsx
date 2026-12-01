@@ -4,7 +4,7 @@ import { Logo } from './Logo';
 import { Button } from './Button';
 import { User } from '../services/api';
 
-export type Page = 'home' | 'dashboard' | 'upload' | 'results' | 'history' | 'pricing' | 'about' | 'contact';
+export type Page = 'home' | 'dashboard' | 'upload' | 'compare' | 'results' | 'history' | 'pricing' | 'about' | 'contact';
 
 interface NavbarProps {
   page: Page;
