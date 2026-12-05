@@ -1,11 +1,15 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   Award,
   CheckCircle2,
   ChevronRight,
+  Download,
   FileText,
+  LayoutGrid,
+  Search,
   Sparkles,
+  Table2,
   Trash2,
   Upload,
   Users
@@ -28,6 +32,14 @@ interface ComparePageProps {
   onLogout: () => void;
 }
 
+function escapeCsvCell(value: string | number): string {
+  const str = String(value ?? '');
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export function ComparePage({
   go,
   onSelectAnalysis,
@@ -43,6 +55,9 @@ export function ComparePage({
   const [errorMsg, setErrorMsg] = useState('');
   const [results, setResults] = useState<ComparisonCandidate[]>([]);
   const [batchErrors, setBatchErrors] = useState<{ file_name: string; error: string }[]>([]);
+  const [sortBy, setSortBy] = useState<'match' | 'ats'>('match');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [skillFilter, setSkillFilter] = useState('');
 
   const handleFilesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
@@ -85,6 +100,74 @@ export function ComparePage({
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const displayedResults = useMemo(() => {
+    const query = skillFilter.trim().toLowerCase();
+    const filtered = query
+      ? results.filter(c => {
+          const haystack = [
+            c.candidate_name,
+            c.candidate_email,
+            c.file_name,
+            ...c.matching_skills,
+            ...c.skills
+          ]
+            .join(' ')
+            .toLowerCase();
+          return haystack.includes(query);
+        })
+      : [...results];
+
+    filtered.sort((a, b) =>
+      sortBy === 'match'
+        ? b.match_percentage - a.match_percentage || b.ats_score - a.ats_score
+        : b.ats_score - a.ats_score || b.match_percentage - a.match_percentage
+    );
+
+    return filtered;
+  }, [results, sortBy, skillFilter]);
+
+  const exportComparisonCsv = () => {
+    if (displayedResults.length === 0) return;
+
+    const headers = [
+      'Rank',
+      'Candidate Name',
+      'Email',
+      'File Name',
+      'JD Match (%)',
+      'ATS Score (%)',
+      'ATS Level',
+      'Matched Skills',
+      'Missing Skills'
+    ];
+
+    const rows = displayedResults.map((c, idx) => [
+      idx + 1,
+      c.candidate_name || 'Candidate',
+      c.candidate_email || '',
+      c.file_name,
+      c.match_percentage.toFixed(1),
+      c.ats_score.toFixed(1),
+      c.ats_level,
+      c.matching_skills.join('; '),
+      c.missing_skills.join('; ')
+    ]);
+
+    const csv = [headers, ...rows]
+      .map(row => row.map(escapeCsvCell).join(','))
+      .join('\r\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'hirewise_candidate_comparison.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -239,103 +322,209 @@ export function ComparePage({
 
       {results.length > 0 && (
         <section style={{ marginTop: 28 }}>
-          <h3 style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Award size={20} style={{ color: '#60a5fa' }} />
-            Ranked Comparison ({results.length} Candidates)
-          </h3>
-
           <div
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
-              gap: 16
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              marginBottom: 16
             }}
           >
-            {results.map(candidate => (
-              <div
-                key={candidate.analysis_id}
-                className="uploadCard"
-                style={{
-                  border:
-                    candidate.rank === 1
-                      ? '1px solid rgba(59, 130, 246, 0.7)'
-                      : '1px solid rgba(255,255,255,0.08)'
-                }}
-              >
-                <div
+            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Award size={20} style={{ color: '#60a5fa' }} />
+              Ranked Comparison ({displayedResults.length} of {results.length} Candidates)
+            </h3>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <Search size={14} style={{ position: 'absolute', left: 10, opacity: 0.6 }} />
+                <input
+                  type="text"
+                  value={skillFilter}
+                  onChange={e => setSkillFilter(e.target.value)}
+                  placeholder="Filter by skill or name..."
+                  aria-label="Filter candidates by skill or name"
                   style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: 10
+                    padding: '7px 10px 7px 30px',
+                    borderRadius: 8,
+                    border: '1px solid rgba(255,255,255,0.14)',
+                    background: 'rgba(255,255,255,0.04)',
+                    color: 'inherit',
+                    fontSize: 13
+                  }}
+                />
+              </div>
+
+              <Button
+                kind="ghost"
+                onClick={() => setSortBy(prev => (prev === 'match' ? 'ats' : 'match'))}
+              >
+                Sort: {sortBy === 'match' ? 'JD Match %' : 'ATS Score %'}
+              </Button>
+
+              <Button
+                kind="ghost"
+                onClick={() => setViewMode(prev => (prev === 'cards' ? 'table' : 'cards'))}
+              >
+                {viewMode === 'cards' ? <Table2 size={15} /> : <LayoutGrid size={15} />}
+                {viewMode === 'cards' ? 'Table' : 'Cards'}
+              </Button>
+
+              <Button onClick={exportComparisonCsv} disabled={displayedResults.length === 0}>
+                <Download size={15} /> Export CSV
+              </Button>
+            </div>
+          </div>
+
+          {viewMode === 'table' ? (
+            <div className="uploadCard" style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.12)', textAlign: 'left' }}>
+                    <th style={{ padding: '10px 8px' }}>Rank</th>
+                    <th style={{ padding: '10px 8px' }}>Candidate</th>
+                    <th style={{ padding: '10px 8px' }}>JD Match</th>
+                    <th style={{ padding: '10px 8px' }}>ATS Score</th>
+                    <th style={{ padding: '10px 8px' }}>Matched Skills</th>
+                    <th style={{ padding: '10px 8px' }}>Missing Skills</th>
+                    <th style={{ padding: '10px 8px' }}>Report</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {displayedResults.map((candidate, idx) => (
+                    <tr
+                      key={candidate.analysis_id}
+                      style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}
+                    >
+                      <td style={{ padding: '10px 8px', fontWeight: 700 }}>#{idx + 1}</td>
+                      <td style={{ padding: '10px 8px' }}>
+                        <div style={{ fontWeight: 600 }}>{candidate.candidate_name || 'Candidate'}</div>
+                        <div style={{ fontSize: 11, opacity: 0.7 }}>{candidate.file_name}</div>
+                      </td>
+                      <td style={{ padding: '10px 8px', fontWeight: 700, color: '#60a5fa' }}>
+                        {candidate.match_percentage.toFixed(1)}%
+                      </td>
+                      <td style={{ padding: '10px 8px', fontWeight: 700, color: '#4ade80' }}>
+                        {candidate.ats_score.toFixed(1)}%
+                      </td>
+                      <td style={{ padding: '10px 8px', maxWidth: 220 }}>
+                        {candidate.matching_skills.slice(0, 6).join(', ') || 'None'}
+                      </td>
+                      <td style={{ padding: '10px 8px', maxWidth: 220, color: '#fca5a5' }}>
+                        {candidate.missing_skills.slice(0, 6).join(', ') || 'None'}
+                      </td>
+                      <td style={{ padding: '10px 8px' }}>
+                        <Button
+                          kind="ghost"
+                          onClick={() => {
+                            onSelectAnalysis(candidate.analysis);
+                            go('results');
+                          }}
+                        >
+                          Open <ChevronRight size={14} />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+                gap: 16
+              }}
+            >
+              {displayedResults.map((candidate, idx) => (
+                <div
+                  key={candidate.analysis_id}
+                  className="uploadCard"
+                  style={{
+                    border:
+                      idx === 0
+                        ? '1px solid rgba(59, 130, 246, 0.7)'
+                        : '1px solid rgba(255,255,255,0.08)'
                   }}
                 >
-                  <span
+                  <div
                     style={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      padding: '3px 10px',
-                      borderRadius: 999,
-                      background: candidate.rank === 1 ? '#2563eb' : 'rgba(255,255,255,0.08)',
-                      color: '#fff'
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: 10
                     }}
                   >
-                    Rank #{candidate.rank}
-                  </span>
-                  <span style={{ fontSize: 12, opacity: 0.75 }}>{candidate.file_name}</span>
-                </div>
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        padding: '3px 10px',
+                        borderRadius: 999,
+                        background: idx === 0 ? '#2563eb' : 'rgba(255,255,255,0.08)',
+                        color: '#fff'
+                      }}
+                    >
+                      Rank #{idx + 1}
+                    </span>
+                    <span style={{ fontSize: 12, opacity: 0.75 }}>{candidate.file_name}</span>
+                  </div>
 
-                <h4 style={{ margin: '4px 0' }}>{candidate.candidate_name || 'Candidate'}</h4>
-                <p style={{ fontSize: 12, opacity: 0.75, marginBottom: 14 }}>
-                  {candidate.candidate_email || 'No email detected'}
-                </p>
+                  <h4 style={{ margin: '4px 0' }}>{candidate.candidate_name || 'Candidate'}</h4>
+                  <p style={{ fontSize: 12, opacity: 0.75, marginBottom: 14 }}>
+                    {candidate.candidate_email || 'No email detected'}
+                  </p>
 
-                <div style={{ display: 'flex', gap: 16, marginBottom: 14 }}>
-                  <div>
-                    <div style={{ fontSize: 11, opacity: 0.7 }}>JD Match</div>
-                    <div style={{ fontSize: 22, fontWeight: 700, color: '#60a5fa' }}>
-                      {candidate.match_percentage.toFixed(1)}%
+                  <div style={{ display: 'flex', gap: 16, marginBottom: 14 }}>
+                    <div>
+                      <div style={{ fontSize: 11, opacity: 0.7 }}>JD Match</div>
+                      <div style={{ fontSize: 22, fontWeight: 700, color: '#60a5fa' }}>
+                        {candidate.match_percentage.toFixed(1)}%
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 11, opacity: 0.7 }}>ATS Score</div>
+                      <div style={{ fontSize: 22, fontWeight: 700, color: '#4ade80' }}>
+                        {candidate.ats_score.toFixed(1)}%
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <div style={{ fontSize: 11, opacity: 0.7 }}>ATS Score</div>
-                    <div style={{ fontSize: 22, fontWeight: 700, color: '#4ade80' }}>
-                      {candidate.ats_score.toFixed(1)}%
-                    </div>
+
+                  <div style={{ fontSize: 12, marginBottom: 8 }}>
+                    <strong style={{ color: '#4ade80' }}>
+                      <CheckCircle2 size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                      Matched ({candidate.matching_skills.length}):
+                    </strong>{' '}
+                    {candidate.matching_skills.length > 0
+                      ? candidate.matching_skills.slice(0, 8).join(', ')
+                      : 'None'}
                   </div>
-                </div>
 
-                <div style={{ fontSize: 12, marginBottom: 8 }}>
-                  <strong style={{ color: '#4ade80' }}>
-                    <CheckCircle2 size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                    Matched ({candidate.matching_skills.length}):
-                  </strong>{' '}
-                  {candidate.matching_skills.length > 0
-                    ? candidate.matching_skills.slice(0, 8).join(', ')
-                    : 'None'}
-                </div>
+                  <div style={{ fontSize: 12, marginBottom: 16 }}>
+                    <strong style={{ color: '#fca5a5' }}>
+                      Missing ({candidate.missing_skills.length}):
+                    </strong>{' '}
+                    {candidate.missing_skills.length > 0
+                      ? candidate.missing_skills.slice(0, 8).join(', ')
+                      : 'None'}
+                  </div>
 
-                <div style={{ fontSize: 12, marginBottom: 16 }}>
-                  <strong style={{ color: '#fca5a5' }}>
-                    Missing ({candidate.missing_skills.length}):
-                  </strong>{' '}
-                  {candidate.missing_skills.length > 0
-                    ? candidate.missing_skills.slice(0, 8).join(', ')
-                    : 'None'}
+                  <Button
+                    kind="ghost"
+                    onClick={() => {
+                      onSelectAnalysis(candidate.analysis);
+                      go('results');
+                    }}
+                  >
+                    View Full Report <ChevronRight size={15} />
+                  </Button>
                 </div>
-
-                <Button
-                  kind="ghost"
-                  onClick={() => {
-                    onSelectAnalysis(candidate.analysis);
-                    go('results');
-                  }}
-                >
-                  View Full Report <ChevronRight size={15} />
-                </Button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
     </AppShell>
