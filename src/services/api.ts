@@ -320,3 +320,59 @@ export async function compareResumes(
   }
   return data;
 }
+
+export interface AgentScoreSnapshot {
+  ats_score: number;
+  ats_level: string;
+  match_percentage: number;
+  missing_skills: string[];
+}
+
+export interface AgentTraceStep {
+  step: number;
+  tool: string;
+  status: string;
+  summary: string;
+  details?: Record<string, any>;
+}
+
+export interface TailoringAgentResponse {
+  success: boolean;
+  session_id: number;
+  analysis_id: number;
+  before_scores: AgentScoreSnapshot;
+  after_scores: AgentScoreSnapshot;
+  score_delta: {
+    ats_delta: number;
+    match_delta: number;
+  };
+  iterations_run: number;
+  rewrites: any[];
+  rejected_rewrites: any[];
+  agent_trace: AgentTraceStep[];
+}
+
+export async function runTailoringAgent(
+  analysisId: number,
+  jobDescription: string,
+  options?: { targetScore?: number; maxIterations?: number; apiKey?: string }
+): Promise<TailoringAgentResponse> {
+  const headers = { ...getAuthHeaders(), 'Content-Type': 'application/json' };
+  const res = await fetch(`${API_BASE_URL}/agent/tailor`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      analysis_id: analysisId,
+      job_description: jobDescription,
+      target_score: options?.targetScore ?? 80,
+      max_iterations: options?.maxIterations ?? 2,
+      api_key: options?.apiKey || undefined
+    })
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.detail || 'Failed to run tailoring agent.');
+  }
+  return data;
+}

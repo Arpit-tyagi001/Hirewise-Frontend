@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Sparkles, Download, RefreshCw, ShieldCheck, CheckCircle2, AlertCircle, FileText } from 'lucide-react';
+import { Sparkles, Download, RefreshCw, ShieldCheck, CheckCircle2, AlertCircle, FileText, Bot, ArrowRight } from 'lucide-react';
 import { BulletDiff, BulletRewriteItem } from './BulletDiff';
 
-import { API_BASE_URL } from '../services/api';
+import { API_BASE_URL, runTailoringAgent, TailoringAgentResponse } from '../services/api';
 
 interface RewriterPanelProps {
   analysisId: number;
@@ -21,6 +21,8 @@ export const RewriterPanel: React.FC<RewriterPanelProps> = ({
   const [rewrites, setRewrites] = useState<BulletRewriteItem[]>([]);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [agentLoading, setAgentLoading] = useState(false);
+  const [agentResult, setAgentResult] = useState<TailoringAgentResponse | null>(null);
   const [exporting, setExporting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -74,6 +76,36 @@ export const RewriterPanel: React.FC<RewriterPanelProps> = ({
       setErrorMsg(err.message || 'An error occurred while calling the rewriter backend.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRunAgent = async () => {
+    if (!jobDescription.trim()) {
+      setErrorMsg('Please enter a target Job Description.');
+      return;
+    }
+
+    setAgentLoading(true);
+    setErrorMsg('');
+
+    try {
+      const data = await runTailoringAgent(analysisId, jobDescription, {
+        targetScore: 80,
+        maxIterations: 2,
+        apiKey: apiKey.trim() || undefined
+      });
+      setSessionId(data.session_id);
+      setAgentResult(data);
+      const initialItems: BulletRewriteItem[] = (data.rewrites || []).map((rw: any) => ({
+        ...rw,
+        status: 'accepted'
+      }));
+      setRewrites(initialItems);
+    } catch (err: any) {
+      console.error(err);
+      setErrorMsg(err.message || 'An error occurred while running the tailoring agent.');
+    } finally {
+      setAgentLoading(false);
     }
   };
 
@@ -186,6 +218,28 @@ export const RewriterPanel: React.FC<RewriterPanelProps> = ({
             {loading ? <RefreshCw className="animate-spin" size={16} /> : <Sparkles size={16} />}
             {loading ? 'Generating Rewrites...' : 'Generate Tailored Bullet Rewrites'}
           </button>
+
+          <button
+            onClick={handleRunAgent}
+            disabled={loading || agentLoading}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              background: 'linear-gradient(135deg, #7c3aed, #2563eb)',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: 8,
+              fontWeight: 600,
+              fontSize: 13,
+              cursor: loading || agentLoading ? 'not-allowed' : 'pointer',
+              opacity: loading || agentLoading ? 0.7 : 1
+            }}
+          >
+            {agentLoading ? <RefreshCw className="animate-spin" size={16} /> : <Bot size={16} />}
+            {agentLoading ? 'Agent Tailoring & Verifying...' : 'Run Self-Correcting AI Agent'}
+          </button>
         </div>
 
         <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', background: '#ffffff04', borderRadius: 8, border: '1px solid #ffffff0a' }}>
@@ -216,6 +270,63 @@ export const RewriterPanel: React.FC<RewriterPanelProps> = ({
           </div>
         )}
       </div>
+
+      {/* Agent Before/After Score & Trace */}
+      {agentResult && (
+        <div
+          style={{
+            marginTop: 20,
+            padding: 16,
+            borderRadius: 12,
+            background: 'rgba(124, 58, 237, 0.08)',
+            border: '1px solid rgba(124, 58, 237, 0.35)'
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#ddd6fe' }}>
+              <Bot size={18} />
+              Self-Correcting Agent Report ({agentResult.iterations_run} iteration{agentResult.iterations_run === 1 ? '' : 's'})
+            </div>
+
+            <div style={{ display: 'flex', gap: 18, fontSize: 13 }}>
+              <span>
+                ATS: <strong>{agentResult.before_scores.ats_score}%</strong>{' '}
+                <ArrowRight size={13} style={{ verticalAlign: 'middle' }} />{' '}
+                <strong style={{ color: '#4ade80' }}>{agentResult.after_scores.ats_score}%</strong>{' '}
+                ({agentResult.score_delta.ats_delta >= 0 ? '+' : ''}{agentResult.score_delta.ats_delta}%)
+              </span>
+              <span>
+                JD Match: <strong>{agentResult.before_scores.match_percentage}%</strong>{' '}
+                <ArrowRight size={13} style={{ verticalAlign: 'middle' }} />{' '}
+                <strong style={{ color: '#60a5fa' }}>{agentResult.after_scores.match_percentage}%</strong>{' '}
+                ({agentResult.score_delta.match_delta >= 0 ? '+' : ''}{agentResult.score_delta.match_delta}%)
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {agentResult.agent_trace.map(step => (
+              <div
+                key={step.step}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  fontSize: 12,
+                  padding: '6px 10px',
+                  borderRadius: 8,
+                  background: 'rgba(255,255,255,0.04)'
+                }}
+              >
+                <span style={{ fontWeight: 700, color: '#a78bfa', minWidth: 130 }}>
+                  #{step.step} {step.tool}
+                </span>
+                <span style={{ color: '#e2e8f0' }}>{step.summary}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Generated Bullet Rewrites List */}
       {rewrites.length > 0 && (
